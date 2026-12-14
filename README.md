@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md) · [下载 Windows x64 版](https://github.com/WUWUPAP/notepad---/releases/latest)
 
-一个启动快、占用低的 Windows 纯文本记事本。临时记两行，或是存一段待会儿要粘贴的文字，写完就关，下次打开接着用。
+被notepad的大粪启动速度气晕后顺手搞得记事本，大概启动够快，外观也还凑合.
 
 | 版本 | 安装版 | 便携版 |
 | --- | --- | --- |

@@ -4,20 +4,26 @@ Windows 11 x64 极简纯文本记事本。使用 C++20、Win32、RichEdit 和 DW
 
 ## 使用
 
-运行 Notepad--.exe。可在桌面创建指向该文件的快捷方式，在目标路径后追加空格和 `--hotkey`，快捷键设为 Ctrl+Alt+Q。关闭后没有常驻进程，冷启动依赖 Windows 桌面快捷方式。若已有应用占用此组合键，需先释放。
+运行 Notepad--.exe 打开编辑器，并按需启动同一个 EXE 的热键进程。关闭窗口后编辑器退出，热键进程仅等待系统消息，不加载 RichEdit 或内置字体。请清除旧桌面快捷方式上绑定的 Ctrl+Alt+Q，避免与 RegisterHotKey 冲突。
+
+要在登录时启用热键，将指向 `Notepad--.exe` 的快捷方式放入当前用户的 `shell:startup`，参数设为 `--keys`。登录时只启动热键进程。使用 `Notepad--.exe --stop-keys` 可退出热键进程，下次手动打开程序时会重新启用。
 
 | 操作 | 按键 |
 | --- | --- |
-| 唤回，400 ms 内双按切换置顶 | Ctrl+Alt+Q |
+| 打开或唤回，前台再按切换置顶，无时间限制 | Ctrl+Alt+Q |
 | 在窗口内切换置顶 | Ctrl+T |
-| 全局加粗 | Ctrl+B |
-| 调整字号，恢复 12 pt | Ctrl 加 +/- 或滚轮，Ctrl+0 |
+| 选区加粗，未选中时全局加粗 | Ctrl+B |
+| 选区或全局调整字号，恢复 16 pt | Ctrl 加 +/- 或滚轮，Ctrl+0 |
 | 从文件回到草稿，在草稿中先另存再新建 | Ctrl+N |
 | 打开、保存、另存 | Ctrl+O、Ctrl+S、Ctrl+Shift+S |
 | 关闭 | Ctrl+W |
 | 帮助和字体声明 | F1 |
 
-置顶时顶部显示蓝色短横条。快捷方式触发双按取决于 Explorer 是否及时转发两次请求，仍需实机验证。打开文件请用 Ctrl+O，当前未实现文件关联或拖放。
+前台且未最小化时，按 Ctrl+Alt+Q 切换置顶。其他状态只打开或唤回。置顶横条在浅色模式为黑色，深色模式为白色。
+
+默认 16 pt，可调范围 8 至 72 pt。选中一个字或一段文字后，字号和加粗只作用于选区。无选区时修改全文对应属性。Ctrl+V、Shift+Insert 仅粘贴纯文本。局部格式仅在当前编辑会话中有效，草稿和 TXT 都只写入文字。
+
+打开文件请用 Ctrl+O，当前未实现文件关联或拖放。
 
 ## 数据
 
@@ -35,8 +41,8 @@ cmake --build build
 ctest --test-dir build --output-on-failure --timeout 10
 ```
 
-构建产物为 `build/Notepad--.exe`。独立测试使用临时草稿，覆盖中文换行、字重、缩放、选区、文件切换和置顶。测试调用窗口逻辑，不模拟 Explorer 热键。仅需生成应用时在配置命令加 `-DBUILD_TESTING=OFF`。
+构建产物为 `build/Notepad--.exe`。独立测试使用临时草稿，覆盖中文换行、字重、缩放、选区、文件切换和置顶。测试调用窗口逻辑，不模拟系统热键。仅需生成应用时在配置命令加 `-DBUILD_TESTING=OFF`。
 
 ## 字体
 
-本软件使用 MiSans Regular 和 MiSans Bold 字体，版权归小米科技有限责任公司所有。构建前请阅读并接受[小米官方许可协议](https://hyperos.mi.com/font/download)。首次配置会从小米官网下载 MiSans.zip 并校验 SHA-256，也可以将对应原包放在 build/MiSans.zip。仓库不存放字体文件。构建时嵌入两份原始 TTF，运行时仅在进程内加载，首次使用粗体时加载 Bold。
+本软件使用 MiSans Regular 和 MiSans Bold 字体，版权归小米科技有限责任公司所有。构建前请阅读并接受[小米官方许可协议](https://hyperos.mi.com/font/download)。首次配置会从小米官网下载 MiSans.zip 并校验 SHA-256，也可以将对应原包放在 build/MiSans.zip。仓库不存放字体文件。构建时嵌入两份原始 TTF，若系统已安装 MiSans 常规和粗体则复用，否则在进程内加载 Regular，首次使用粗体时加载 Bold。

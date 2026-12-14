@@ -11,11 +11,12 @@ constexpr wchar_t cls[] = L"NotepadMinus.01";
 HWND win, edit;
 fs::path draft, file;
 Format fmt;
-int dpi = 96, pt = 12, hover = -1;
+constexpr int defaultPt = 16;
+int dpi = 96, pt = defaultPt, hover = -1;
 bool dark, bold, pinned, loading, dirty, boldLoaded;
 HBRUSH paper;
 COLORREF bg, ink;
-ULONGLONG previous;
+
 int px(int x) { return MulDiv(x, dpi, 96); }
 void error(const wchar_t *s) { MessageBoxW(win, s, L"Notepad--", MB_ICONERROR); }
 bool font(int id) {
@@ -24,23 +25,68 @@ bool font(int id) {
     return r && AddFontMemResourceEx(LockResource(LoadResource(nullptr, r)), SizeofResource(nullptr, r),
                                      nullptr, &n);
 }
-void appearance() {
-    if (bold && !boldLoaded) {
+
+bool installedFonts() {
+    constexpr auto path = L"Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts";
+    for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
+        auto present = [&](const wchar_t *name) {
+            wchar_t value[MAX_PATH];
+            DWORD bytes = sizeof(value);
+            return RegGetValueW(root, path, name, RRF_RT_REG_SZ, nullptr, value, &bytes) == ERROR_SUCCESS &&
+                   (!wcschr(value, L'\\') || GetFileAttributesW(value) != INVALID_FILE_ATTRIBUTES);
+        };
+        if (present(L"MiSans (TrueType)") && present(L"MiSans Bold (TrueType)"))
+            return true;
+    }
+    return false;
+}
+void apply(CHARFORMAT2W &c, bool selected) {
+    if ((c.dwEffects & CFE_BOLD) && !boldLoaded) {
         boldLoaded = font(102);
         if (!boldLoaded) {
-            bold = false;
             error(L"MiSans Bold 加载失败");
+            return;
         }
     }
+    bool old = loading;
+    loading = true;
+    SendMessageW(edit, EM_SETCHARFORMAT, selected ? SCF_SELECTION : SCF_ALL, (LPARAM)&c);
+    if (!selected)
+        SendMessageW(edit, EM_SETCHARFORMAT, SCF_DEFAULT, (LPARAM)&c);
+    loading = old;
+}
+void appearance() {
     CHARFORMAT2W c{sizeof(c)};
-    c.dwMask = CFM_FACE | CFM_SIZE | CFM_BOLD | CFM_COLOR | CFM_CHARSET;
-    c.bCharSet = DEFAULT_CHARSET;
+    c.dwMask = CFM_FACE | CFM_SIZE | CFM_COLOR | CFM_BOLD | CFM_CHARSET;
     wcscpy_s(c.szFaceName, L"MiSans");
+    c.bCharSet = DEFAULT_CHARSET;
     c.crTextColor = ink;
     c.yHeight = pt * 20;
     c.dwEffects = bold ? CFE_BOLD : 0;
-    SendMessageW(edit, EM_SETCHARFORMAT, SCF_ALL, (LPARAM)&c);
-    SendMessageW(edit, EM_SETCHARFORMAT, SCF_DEFAULT, (LPARAM)&c);
+    apply(c, false);
+}
+void formatText(bool weight, int delta = 0) {
+    CHARRANGE range{};
+    SendMessageW(edit, EM_EXGETSEL, 0, (LPARAM)&range);
+    bool selected = range.cpMin != range.cpMax;
+    CHARFORMAT2W current{sizeof(current)}, change{sizeof(change)};
+    if (selected)
+        SendMessageW(edit, EM_GETCHARFORMAT, SCF_SELECTION, (LPARAM)&current);
+    if (weight) {
+        bool next = selected ? !((current.dwMask & CFM_BOLD) && (current.dwEffects & CFE_BOLD)) : !bold;
+        change.dwMask = CFM_BOLD;
+        change.dwEffects = next ? CFE_BOLD : 0;
+        if (!selected)
+            bold = next;
+    } else {
+        int base = selected && current.yHeight > 0 ? current.yHeight / 20 : pt;
+        int size = delta ? std::clamp(base + delta, 8, 72) : defaultPt;
+        change.dwMask = CFM_SIZE;
+        change.yHeight = size * 20;
+        if (!selected)
+            pt = size;
+    }
+    apply(change, selected);
 }
 void theme() {
     DWORD light = 1, size = sizeof(light);
@@ -57,7 +103,10 @@ void theme() {
     int round = 2;
     DwmSetWindowAttribute(win, 33, &round, sizeof(round));
     SendMessageW(edit, EM_SETBKGNDCOLOR, 0, bg);
-    appearance();
+    CHARFORMAT2W color{sizeof(color)};
+    color.dwMask = CFM_COLOR;
+    color.crTextColor = ink;
+    apply(color, false);
     InvalidateRect(win, nullptr, TRUE);
 }
 wstring content() {
@@ -138,6 +187,7 @@ void load(const fs::path &p) {
     }
     loading = true;
     SetWindowTextW(edit, s.c_str());
+    appearance();
     PARAFORMAT2 para{sizeof(para)};
     para.dwMask = PFM_LINESPACING;
     para.bLineSpacingRule = 1;
@@ -158,31 +208,24 @@ void pin() {
                  SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
     InvalidateRect(win, nullptr, FALSE);
 }
-void wake(ULONGLONG now) {
+void wake(bool toggle) {
+    if (toggle) {
+        pin();
+        return;
+    }
     if (IsIconic(win))
         ShowWindow(win, SW_RESTORE);
     SetForegroundWindow(win);
     SetFocus(edit);
-    if (!now)
-        return;
-    if (previous && now >= previous && now - previous <= 400) {
-        pin();
-        previous = 0;
-    } else
-        previous = now;
 }
-void zoom(int d) {
-    pt = d ? std::clamp(pt + d, 8, 48) : 12;
-    appearance();
-}
+void zoom(int d) { formatText(false, d); }
 bool command(WPARAM key) {
     switch (key) {
     case 'T':
         pin();
         break;
     case 'B':
-        bold = !bold;
-        appearance();
+        formatText(true);
         break;
     case VK_OEM_PLUS:
     case VK_ADD:
@@ -228,7 +271,7 @@ void paint(HWND h, RECT r) {
     HDC dc = BeginPaint(h, &ps);
     FillRect(dc, &r, paper);
     if (pinned) {
-        auto brush = CreateSolidBrush(dark ? RGB(114, 183, 255) : RGB(52, 120, 212));
+        auto brush = CreateSolidBrush(dark ? RGB(255, 255, 255) : RGB(0, 0, 0));
         auto old = SelectObject(dc, brush);
         auto pen = SelectObject(dc, GetStockObject(NULL_PEN));
         RoundRect(dc, r.right / 2 - px(16), px(12), r.right / 2 + px(16), px(15), px(3), px(3));
@@ -339,12 +382,13 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         win = h;
         dpi = GetDpiForWindow(h);
         edit = CreateWindowExW(0, MSFTEDIT_CLASS, L"",
-                               WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 0, 0,
+                               WS_CHILD | WS_VISIBLE | ES_NOOLEDRAGDROP | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 0, 0,
                                0, 0, h, nullptr, GetModuleHandleW(nullptr), nullptr);
         if (!edit)
             return -1;
-        SendMessageW(edit, EM_SETTEXTMODE, TM_PLAINTEXT | TM_MULTILEVELUNDO | TM_MULTICODEPAGE, 0);
+        SendMessageW(edit, EM_SETTEXTMODE, TM_RICHTEXT | TM_MULTILEVELUNDO | TM_MULTICODEPAGE, 0);
         SendMessageW(edit, EM_EXLIMITTEXT, 0, 32 * 1024 * 1024);
+        SendMessageW(edit, EM_SETUNDOLIMIT, 64, 0);
         SendMessageW(edit, EM_SETEVENTMASK, 0, ENM_CHANGE);
         theme();
         return 0;
@@ -357,7 +401,6 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         dpi = LOWORD(w);
         auto b = (RECT *)l;
         SetWindowPos(h, nullptr, b->left, b->top, b->right - b->left, b->bottom - b->top, SWP_NOZORDER);
-        appearance();
         return 0;
     }
     case WM_SETTINGCHANGE:
@@ -388,22 +431,9 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == 1)
             flushDraft();
         return 0;
-    case WM_HOTKEY:
-        wake(GetTickCount64());
-        return 0;
-    // Keep Explorer from associating the shortcut with a window that
-    // only receives activation instead of a second --hotkey launch.
-    case WM_SETHOTKEY:
-        return 0;
-    case WM_SYSCOMMAND:
-        if ((w & 0xfff0) == SC_HOTKEY) {
-            wake(GetTickCount64());
-            return 0;
-        }
-        break;
     case WM_APP + 1:
         if (IsWindowEnabled(h))
-            wake(w);
+            wake(w != 0);
         else
             SetForegroundWindow(GetLastActivePopup(h));
         return 0;
@@ -420,7 +450,10 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 bool init() {
-    if (!LoadLibraryExW(L"Msftedit.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32) || !font(101))
+    if (!LoadLibraryExW(L"Msftedit.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
+        return false;
+    boldLoaded = installedFonts();
+    if (!boldLoaded && !font(101))
         return false;
     WNDCLASSW wc{};
     wc.lpfnWndProc = proc;
@@ -433,11 +466,22 @@ bool init() {
                            CW_USEDEFAULT, px(680), px(480), nullptr, nullptr, wc.hInstance,
                            nullptr) != nullptr;
 }
+#ifndef NP_TEST
+#include "hotkey.h"
+#endif
 } // namespace
 #ifndef NP_TEST
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    ULONGLONG now = wcscmp(args, L"--hotkey") == 0 ? GetTickCount64() : 0;
+    if (!wcscmp(args, L"--keys"))
+        return keys();
+    if (!wcscmp(args, L"--stop-keys")) {
+        if (HWND h = FindWindowExW(HWND_MESSAGE, nullptr, keyClass, nullptr))
+            PostMessageW(h, WM_CLOSE, 0, 0);
+        return 0;
+    }
+    if (wcscmp(args, L"--open") && !FindWindowExW(HWND_MESSAGE, nullptr, keyClass, nullptr))
+        spawn(L"--keys");
     HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\NotepadMinus.01");
     if (!mutex)
         return 1;
@@ -447,7 +491,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
                 DWORD pid = 0;
                 GetWindowThreadProcessId(other, &pid);
                 AllowSetForegroundWindow(pid);
-                PostMessageW(other, WM_APP + 1, now, 0);
+                PostMessageW(other, WM_APP + 1, 0, 0);
                 return 0;
             }
             Sleep(10);
@@ -455,7 +499,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
         return 1;
     }
     wchar_t root[MAX_PATH];
-    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, root)))
+    DWORD chars = GetEnvironmentVariableW(L"LOCALAPPDATA", root, MAX_PATH);
+    if (!chars || chars >= MAX_PATH)
         return 1;
     auto dir = fs::path(root) / L"NotepadMinus";
     std::error_code ec;
@@ -466,26 +511,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
     }
     draft = dir / L"draft.txt";
     load({});
-    previous = now;
-    RegisterHotKey(win, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'Q');
     ShowWindow(win, show);
+    if (!wcscmp(args, L"--open"))
+        SetForegroundWindow(win);
     SetFocus(edit);
     MSG msg;
     int wheel = 0;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        if ((msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && msg.wParam == 'Q' &&
-            GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) < 0) {
-            if (!(msg.lParam & (1LL << 30)))
-                wake(GetTickCount64());
+        if (msg.hwnd == edit && msg.message == WM_KEYDOWN &&
+            ((msg.wParam == 'V' && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) ||
+             (msg.wParam == VK_INSERT && GetKeyState(VK_SHIFT) < 0))) {
+            SendMessageW(edit, EM_PASTESPECIAL, CF_UNICODETEXT, 0);
             continue;
         }
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_F1) {
-            MessageBoxW(win,
-                        L"Notepad--  0.1\n\nCtrl + Alt + Q  唤回，双按切换置顶\nCtrl + T  切换置顶\nCtrl + "
-                        L"B  全局加粗\nCtrl + +/-/0 或 Ctrl + 滚轮  调整字号\nCtrl + N  返回草稿 / "
-                        L"新建\nCtrl + O / S / Shift + S  打开 / 保存 / 另存\n\n本软件使用 MiSans Regular "
-                        L"和 Bold 字体，版权归小米科技有限责任公司所有。",
-                        L"Notepad--", MB_OK);
+            MessageBoxW(
+                win,
+                L"Notepad--  0.2\n\nCtrl + Alt + Q  唤回，前台再按切换置顶\nCtrl + T  切换置顶\nCtrl + "
+                L"B  选区或全局加粗\nCtrl + +/-/0 或 Ctrl + 滚轮  调整字号\nCtrl + N  返回草稿 / "
+                L"新建\nCtrl + O / S / Shift + S  打开 / 保存 / 另存\n\n本软件使用 MiSans Regular "
+                L"和 Bold 字体，版权归小米科技有限责任公司所有。",
+                L"Notepad--", MB_OK);
             continue;
         }
         if (GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) {

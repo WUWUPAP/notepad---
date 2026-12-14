@@ -466,11 +466,8 @@ bool init() {
                            CW_USEDEFAULT, px(680), px(480), nullptr, nullptr, wc.hInstance,
                            nullptr) != nullptr;
 }
-#ifndef NP_TEST
 #include "hotkey.h"
-#endif
 } // namespace
-#ifndef NP_TEST
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
     if (!wcscmp(args, L"--keys"))
         return keys();
@@ -550,4 +547,3 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
     CloseHandle(mutex);
     return 0;
 }
-#endif

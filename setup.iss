@@ -3,9 +3,15 @@
 #endif
 #define AppVersion RemoveFileExt(GetVersionNumbersString(AppBinary))
 
+#define PackageName RemoveFileExt(ExtractFileName(AppBinary))
+
 [Setup]
 AppId=WUWUPAP.NotepadMinus
+#if PackageName == "Notepad---Lite"
+AppName=Notepad--- Lite
+#else
 AppName=Notepad---
+#endif
 AppVersion={#AppVersion}
 AppPublisher=WUWUPAP
 AppPublisherURL=https://github.com/WUWUPAP/notepad---
@@ -20,7 +26,7 @@ DisableReadyPage=no
 SetupIconFile=src\app.ico
 UninstallDisplayIcon={app}\Notepad---.exe
 OutputDir={#ExtractFileDir(AppBinary)}
-OutputBaseFilename=Notepad---Setup-x64
+OutputBaseFilename={#PackageName}Setup-x64
 Compression=lzma2
 SolidCompression=yes
 AppMutex=Local\NotepadMinus.01
@@ -29,7 +35,7 @@ SetupMutex=Local\NotepadMinus.Setup
 WizardStyle=modern
 
 [Files]
-Source: "{#AppBinary}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#AppBinary}"; DestDir: "{app}"; DestName: "Notepad---.exe"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\Notepad---"; Filename: "{app}\Notepad---.exe"

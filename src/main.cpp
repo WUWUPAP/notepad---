@@ -13,18 +13,22 @@ fs::path draft, file;
 Format fmt;
 constexpr int defaultPt = 16;
 int dpi = 96, pt = defaultPt, hover = -1;
-bool dark, bold, pinned, loading, dirty, boldLoaded;
+bool dark, bold, pinned, loading, dirty;
+const wchar_t *editorFont = L"MiSans";
 HBRUSH paper;
 COLORREF bg, ink;
 
 int px(int x) { return MulDiv(x, dpi, 96); }
 void error(const wchar_t *s) { MessageBoxW(win, s, L"Notepad---", MB_ICONERROR); }
+#ifndef NP_LITE
+bool boldLoaded;
 bool font(int id) {
     auto r = FindResourceW(nullptr, MAKEINTRESOURCE(id), RT_RCDATA);
     DWORD n = 0;
     return r && AddFontMemResourceEx(LockResource(LoadResource(nullptr, r)), SizeofResource(nullptr, r),
                                      nullptr, &n);
 }
+#endif
 
 bool installedFonts() {
     constexpr auto path = L"Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts";
@@ -41,6 +45,7 @@ bool installedFonts() {
     return false;
 }
 void apply(CHARFORMAT2W &c, bool selected) {
+#ifndef NP_LITE
     if ((c.dwEffects & CFE_BOLD) && !boldLoaded) {
         boldLoaded = font(102);
         if (!boldLoaded) {
@@ -48,6 +53,7 @@ void apply(CHARFORMAT2W &c, bool selected) {
             return;
         }
     }
+#endif
     bool old = loading;
     loading = true;
     SendMessageW(edit, EM_SETCHARFORMAT, selected ? SCF_SELECTION : SCF_ALL, (LPARAM)&c);
@@ -58,7 +64,7 @@ void apply(CHARFORMAT2W &c, bool selected) {
 void appearance() {
     CHARFORMAT2W c{sizeof(c)};
     c.dwMask = CFM_FACE | CFM_SIZE | CFM_COLOR | CFM_BOLD | CFM_CHARSET;
-    wcscpy_s(c.szFaceName, L"MiSans");
+    wcscpy_s(c.szFaceName, editorFont);
     c.bCharSet = DEFAULT_CHARSET;
     c.crTextColor = ink;
     c.yHeight = pt * 20;
@@ -453,9 +459,14 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 bool init() {
     if (!LoadLibraryExW(L"Msftedit.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
         return false;
+#ifdef NP_LITE
+    if (!installedFonts())
+        editorFont = L"Microsoft YaHei UI";
+#else
     boldLoaded = installedFonts();
     if (!boldLoaded && !font(101))
         return false;
+#endif
     WNDCLASSW wc{};
     wc.lpfnWndProc = proc;
     wc.hInstance = GetModuleHandleW(nullptr);
@@ -528,7 +539,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_F1) {
             MessageBoxW(
                 win,
-                L"Notepad---  0.2.4\n\n"
+#ifdef NP_LITE
+                L"Notepad--- Lite  0.2.5\n\n"
+#else
+                L"Notepad---  0.2.5\n\n"
+#endif
                 L"Ctrl + Alt + Q    Open or focus the editor. Press again to toggle always on top.\n"
                 L"Ctrl + T    Toggle always on top\n"
                 L"Ctrl + B    Toggle bold for the selection or the entire document\n"
@@ -537,7 +552,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
                 L"Ctrl + N    Return to the draft or start a new one\n"
                 L"Ctrl + O    Open a file\nCtrl + S    Save\nCtrl + Shift + S    Save as\n"
                 L"Ctrl + W    Close the window\n\n"
-                L"Uses MiSans Regular and Bold. MiSans copyright Xiaomi Technology Co., Ltd.",
+                L"MiSans copyright Xiaomi Technology Co., Ltd.",
                 L"Notepad---", MB_OK);
             continue;
         }

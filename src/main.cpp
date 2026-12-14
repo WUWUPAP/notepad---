@@ -472,15 +472,14 @@ bool init() {
 } // namespace
 #ifndef NP_TEST
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (!wcscmp(args, L"--keys"))
         return keys();
     if (!wcscmp(args, L"--stop-keys")) {
-        if (HWND h = FindWindowExW(HWND_MESSAGE, nullptr, keyClass, nullptr))
-            PostMessageW(h, WM_CLOSE, 0, 0);
+        keyService(true);
         return 0;
     }
-    if (wcscmp(args, L"--open") && !FindWindowExW(HWND_MESSAGE, nullptr, keyClass, nullptr))
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (wcscmp(args, L"--open") && !keyService())
         spawn(L"--keys");
     HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\NotepadMinus.01");
     if (!mutex)

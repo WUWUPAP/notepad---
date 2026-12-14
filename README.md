@@ -46,3 +46,26 @@ ctest --test-dir build --output-on-failure --timeout 10
 ## 字体
 
 本软件使用 MiSans Regular 和 MiSans Bold 字体，版权归小米科技有限责任公司所有。构建前请阅读并接受[小米官方许可协议](https://hyperos.mi.com/font/download)。首次配置会从小米官网下载 MiSans.zip 并校验 SHA-256，也可以将对应原包放在 build/MiSans.zip。仓库不存放字体文件。构建时嵌入两份原始 TTF，若系统已安装 MiSans 常规和粗体则复用，否则在进程内加载 Regular，首次使用粗体时加载 Bold。
+
+## 内存复测
+
+在项目目录用 64 位 Python（含 psutil）运行 `python tools/memory.py`，按地址映射统计 Notepad-- 的驻留页。统计只读取映射信息，不读取文档内容。私有工作集为不可共享的驻留页，可共享页不一定正被其他进程使用。堆、栈和其他私有分配无法按 DLL 准确归属。私有提交量是另一个指标，不能和工作集相加。
+
+如需对照实验，在上述 Ninja 构建环境中运行下列命令。测试会短暂打开并激活窗口，请暂停输入。仅测试程序的 noime 模式会关闭本测试线程输入法，不修改系统默认输入法。
+
+```powershell
+cmake --build build --target profile-np
+python tools/compare.py rich noime passive edit window
+```
+
+本机一次对照结果（MiB，短文本，已安装 MiSans，搜狗输入法环境）。不同控件、焦点和输入法状态的差值是整个进程的变化，不能全部归给单一 DLL。
+
+| 场景 | 工作集 | 私有工作集 |
+| --- | ---: | ---: |
+| RichEdit，未激活 | 16.77 | 1.99 |
+| RichEdit，激活，测试线程关闭输入法 | 17.75 | 2.08 |
+| RichEdit，激活，正常输入法 | 61.39 | 25.65 |
+| 标准 EDIT，激活，正常输入法 | 56.69 | 24.91 |
+| 无编辑控件的普通窗口，激活 | 56.36 | 24.99 |
+
+正常激活的 RichEdit 进程里，搜狗映像页占约 10.48 MiB，私有堆栈等约 23.54 MiB。后者包含应用和组件的动态分配，不能直接据此推断单个组件的完整开销。热键进程 0.2.1 启动时私有工作集约 0.69 MiB，处理热键后约 1.16 MiB。

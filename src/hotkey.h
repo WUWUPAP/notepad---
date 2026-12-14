@@ -1,7 +1,7 @@
 #pragma once
 // A second instance of the same EXE runs only this message loop. It never
 // constructs the editor or loads the embedded typefaces.
-constexpr wchar_t keyClass[] = L"NotepadMinus.Keys.02";
+constexpr wchar_t keyStop[] = L"Local\\NotepadMinus.StopKeys.03";
 bool spawn(const wchar_t *mode) {
     wchar_t path[32768];
     if (!GetModuleFileNameW(nullptr, path, 32768))
@@ -15,48 +15,60 @@ bool spawn(const wchar_t *mode) {
     CloseHandle(pi.hProcess);
     return true;
 }
-LRESULT CALLBACK keyProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
-    if (msg == WM_HOTKEY && w == 1) {
-        if (HWND editor = FindWindowW(cls, nullptr)) {
-            DWORD pid = 0;
-            GetWindowThreadProcessId(editor, &pid);
-            AllowSetForegroundWindow(pid);
-            bool toggle = GetForegroundWindow() == editor && !IsIconic(editor);
-            PostMessageW(editor, WM_APP + 1, toggle, 0);
-        } else if (!spawn(L"--open")) {
-            error(L"启动 Notepad-- 失败。");
-        }
-        return 0;
+void dispatchHotkey() {
+    if (HWND editor = FindWindowW(cls, nullptr)) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(editor, &pid);
+        AllowSetForegroundWindow(pid);
+        bool toggle = GetForegroundWindow() == editor && !IsIconic(editor);
+        PostMessageW(editor, WM_APP + 1, toggle, 0);
+    } else if (!spawn(L"--open")) {
+        error(L"启动 Notepad-- 失败。");
     }
-    if (msg == WM_DESTROY) {
-        UnregisterHotKey(h, 1);
-        PostQuitMessage(0);
-        return 0;
-    }
-    return DefWindowProcW(h, msg, w, l);
+}
+// The named event doubles as single-instance guard and shutdown signal.
+bool keyService(bool stop = false) {
+    HANDLE h = OpenEventW(stop ? EVENT_MODIFY_STATE : SYNCHRONIZE, FALSE, keyStop);
+    if (!h)
+        return false;
+    if (stop)
+        SetEvent(h);
+    CloseHandle(h);
+    return true;
 }
 int keys() {
-    HANDLE lock = CreateMutexW(nullptr, FALSE, L"Local\\NotepadMinus.Keys.02");
-    if (!lock || GetLastError() == ERROR_ALREADY_EXISTS)
-        return 0;
-    WNDCLASSW wc{};
-    wc.lpfnWndProc = keyProc;
-    wc.lpszClassName = keyClass;
-    wc.hInstance = GetModuleHandleW(nullptr);
-    RegisterClassW(&wc);
-    HWND h = CreateWindowExW(0, keyClass, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
-    if (!h)
+    HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, keyStop);
+    if (!stop)
         return 1;
-    for (int i = 0; !RegisterHotKey(h, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'Q'); ++i) {
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        CloseHandle(stop);
+        return 0;
+    }
+    for (int i = 0; !RegisterHotKey(nullptr, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'Q'); ++i) {
         if (i == 20) {
-            error(L"Ctrl + Alt + Q 被占用，请先移除旧快捷方式上的热键。");
+            CloseHandle(stop);
+            error(L"Ctrl + Alt + Q 被占用，请检查快捷方式或其他热键程序。");
             return 2;
         }
-        Sleep(100);
+        if (WaitForSingleObject(stop, 100) == WAIT_OBJECT_0) {
+            CloseHandle(stop);
+            return 0;
+        }
     }
-    MSG msg;
-    while (GetMessageW(&msg, nullptr, 0, 0) > 0)
-        DispatchMessageW(&msg);
-    CloseHandle(lock);
+    // Thread hotkeys need only a message queue. No HWND, timer or polling.
+    while (MsgWaitForMultipleObjectsEx(1, &stop, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) ==
+           WAIT_OBJECT_0 + 1) {
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_HOTKEY && msg.wParam == 1)
+                dispatchHotkey();
+            else if (msg.message == WM_QUIT)
+                SetEvent(stop);
+            else
+                DispatchMessageW(&msg);
+        }
+    }
+    UnregisterHotKey(nullptr, 1);
+    CloseHandle(stop);
     return 0;
 }

@@ -28,3 +28,13 @@ if(BUILD_TESTING)
   target_link_libraries(smoke PRIVATE dwmapi comdlg32 shell32 comctl32)
   add_test(NAME smoke COMMAND smoke)
 endif()
+
+# Optional local memory diagnostics, never shipped with the editor.
+add_executable(profile-np EXCLUDE_FROM_ALL tools/profile-np.cpp src/app.rc)
+target_include_directories(profile-np PRIVATE "${CMAKE_BINARY_DIR}")
+target_compile_features(profile-np PRIVATE cxx_std_20)
+target_compile_definitions(profile-np PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(profile-np PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
+set_property(TARGET profile-np PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
+target_link_options(profile-np PRIVATE /DELAYLOAD:comdlg32.dll /DELAYLOAD:dwmapi.dll)
+target_link_libraries(profile-np PRIVATE dwmapi comdlg32 delayimp imm32)

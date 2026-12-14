@@ -1,3 +1,4 @@
 /build*/
 /assets/*.ttf
 /.vs/
+__pycache__/

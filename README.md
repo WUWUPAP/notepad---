@@ -1,4 +1,4 @@
-# Notepad---
+# <img src="src/icon.png" width="32" height="32" align="absmiddle" alt=""> Notepad---
 
 一款启动快、内存占用低的 Windows 记事本。随手打开，写完就关。草稿自动保存，下次打开接着写。
 

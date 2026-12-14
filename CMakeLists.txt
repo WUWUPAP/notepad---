@@ -18,3 +18,11 @@ target_compile_options(Notepad--- PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8;/W4;/
 set_property(TARGET Notepad--- PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
 target_link_options(Notepad--- PRIVATE /OPT:REF /OPT:ICF /DELAYLOAD:comdlg32.dll /DELAYLOAD:dwmapi.dll)
 target_link_libraries(Notepad--- PRIVATE dwmapi comdlg32 delayimp)
+
+find_program(ISCC_EXECUTABLE NAMES ISCC)
+if(ISCC_EXECUTABLE)
+  add_custom_target(installer
+    COMMAND "${ISCC_EXECUTABLE}" "/DAppBinary=$<SHELL_PATH:$<TARGET_FILE:Notepad--->>" "${CMAKE_CURRENT_SOURCE_DIR}/setup.iss"
+    DEPENDS Notepad---
+    VERBATIM)
+endif()

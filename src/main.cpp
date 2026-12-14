@@ -528,7 +528,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_F1) {
             MessageBoxW(
                 win,
-                L"Notepad---  0.2.3\n\n"
+                L"Notepad---  0.2.4\n\n"
                 L"Ctrl + Alt + Q    Open or focus the editor. Press again to toggle always on top.\n"
                 L"Ctrl + T    Toggle always on top\n"
                 L"Ctrl + B    Toggle bold for the selection or the entire document\n"

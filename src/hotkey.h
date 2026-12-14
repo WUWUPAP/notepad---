@@ -23,7 +23,7 @@ void dispatchHotkey() {
         bool toggle = GetForegroundWindow() == editor && !IsIconic(editor);
         PostMessageW(editor, WM_APP + 1, toggle, 0);
     } else if (!spawn(L"--open")) {
-        error(L"启动 Notepad-- 失败。");
+        error(L"启动 Notepad--- 失败。");
     }
 }
 // The named event doubles as single-instance guard and shutdown signal.

@@ -18,7 +18,7 @@ HBRUSH paper;
 COLORREF bg, ink;
 
 int px(int x) { return MulDiv(x, dpi, 96); }
-void error(const wchar_t *s) { MessageBoxW(win, s, L"Notepad--", MB_ICONERROR); }
+void error(const wchar_t *s) { MessageBoxW(win, s, L"Notepad---", MB_ICONERROR); }
 bool font(int id) {
     auto r = FindResourceW(nullptr, MAKEINTRESOURCE(id), RT_RCDATA);
     DWORD n = 0;
@@ -119,7 +119,7 @@ wstring content() {
 }
 void title() {
     wstring t = file.empty() ? L"草稿" : file.filename().wstring();
-    SetWindowTextW(win, ((dirty ? L"*" : L"") + t + L" - Notepad--").c_str());
+    SetWindowTextW(win, ((dirty ? L"*" : L"") + t + L" - Notepad---").c_str());
 }
 bool flushDraft() {
     if (!file.empty() || !dirty)
@@ -166,7 +166,7 @@ bool leave() {
         error(L"草稿写入失败，请用 Ctrl+Shift+S 另存。");
         return false;
     }
-    int r = MessageBoxW(win, (L"保存对 " + file.filename().wstring() + L" 的修改？").c_str(), L"Notepad--",
+    int r = MessageBoxW(win, (L"保存对 " + file.filename().wstring() + L" 的修改？").c_str(), L"Notepad---",
                         MB_YESNOCANCEL | MB_ICONQUESTION);
     return r == IDNO || (r == IDYES && saveFile(false));
 }
@@ -387,6 +387,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (!edit)
             return -1;
         SendMessageW(edit, EM_SETTEXTMODE, TM_RICHTEXT | TM_MULTILEVELUNDO | TM_MULTICODEPAGE, 0);
+        SendMessageW(edit, EM_SETEDITSTYLE, 0, SES_ALLOWBEEPS);
         SendMessageW(edit, EM_EXLIMITTEXT, 0, 32 * 1024 * 1024);
         SendMessageW(edit, EM_SETUNDOLIMIT, 64, 0);
         SendMessageW(edit, EM_SETEVENTMASK, 0, ENM_CHANGE);
@@ -459,10 +460,11 @@ bool init() {
     wc.lpfnWndProc = proc;
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.lpszClassName = cls;
+    wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(1));
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     RegisterClassW(&wc);
     dpi = GetDpiForSystem();
-    return CreateWindowExW(0, cls, L"Notepad--", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
+    return CreateWindowExW(0, cls, L"Notepad---", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
                            CW_USEDEFAULT, px(680), px(480), nullptr, nullptr, wc.hInstance,
                            nullptr) != nullptr;
 }
@@ -514,6 +516,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
     MSG msg;
     int wheel = 0;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (msg.hwnd == edit && msg.message == WM_KEYDOWN && msg.wParam == VK_BACK &&
+            GetWindowTextLengthW(edit) == 0)
+            continue;
         if (msg.hwnd == edit && msg.message == WM_KEYDOWN &&
             ((msg.wParam == 'V' && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) ||
              (msg.wParam == VK_INSERT && GetKeyState(VK_SHIFT) < 0))) {
@@ -523,11 +528,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_F1) {
             MessageBoxW(
                 win,
-                L"Notepad--  0.2\n\nCtrl + Alt + Q  唤回，前台再按切换置顶\nCtrl + T  切换置顶\nCtrl + "
+                L"Notepad---  0.2.2\n\nCtrl + Alt + Q  唤回，前台再按切换置顶\nCtrl + T  切换置顶\nCtrl + "
                 L"B  选区或全局加粗\nCtrl + +/-/0 或 Ctrl + 滚轮  调整字号\nCtrl + N  返回草稿 / "
                 L"新建\nCtrl + O / S / Shift + S  打开 / 保存 / 另存\n\n本软件使用 MiSans Regular "
                 L"和 Bold 字体，版权归小米科技有限责任公司所有。",
-                L"Notepad--", MB_OK);
+                L"Notepad---", MB_OK);
             continue;
         }
         if (GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) {

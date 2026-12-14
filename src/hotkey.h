@@ -23,7 +23,7 @@ void dispatchHotkey() {
         bool toggle = GetForegroundWindow() == editor && !IsIconic(editor);
         PostMessageW(editor, WM_APP + 1, toggle, 0);
     } else if (!spawn(L"--open")) {
-        error(L"启动 Notepad--- 失败。");
+        error(L"Could not start Notepad---.");
     }
 }
 // The named event doubles as single-instance guard and shutdown signal.
@@ -47,7 +47,7 @@ int keys() {
     for (int i = 0; !RegisterHotKey(nullptr, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'Q'); ++i) {
         if (i == 20) {
             CloseHandle(stop);
-            error(L"Ctrl + Alt + Q 被占用，请检查快捷方式或其他热键程序。");
+            error(L"Ctrl + Alt + Q is already in use. Check your shortcuts and other hotkey apps.");
             return 2;
         }
         if (WaitForSingleObject(stop, 100) == WAIT_OBJECT_0) {

@@ -44,7 +44,7 @@ void apply(CHARFORMAT2W &c, bool selected) {
     if ((c.dwEffects & CFE_BOLD) && !boldLoaded) {
         boldLoaded = font(102);
         if (!boldLoaded) {
-            error(L"MiSans Bold 加载失败");
+            error(L"Could not load MiSans Bold.");
             return;
         }
     }
@@ -118,7 +118,7 @@ wstring content() {
     return s;
 }
 void title() {
-    wstring t = file.empty() ? L"草稿" : file.filename().wstring();
+    wstring t = file.empty() ? L"Draft" : file.filename().wstring();
     SetWindowTextW(win, ((dirty ? L"*" : L"") + t + L" - Notepad---").c_str());
 }
 bool flushDraft() {
@@ -137,7 +137,7 @@ fs::path choose(bool save) {
     o.hwndOwner = win;
     o.lpstrFile = name;
     o.nMaxFile = 32768;
-    o.lpstrFilter = L"文本文件 (*.txt)\0*.txt\0所有文件\0*.*\0";
+    o.lpstrFilter = L"Text files (*.txt)\0*.txt\0All files\0*.*\0";
     o.lpstrDefExt = L"txt";
     o.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     return (save ? GetSaveFileNameW(&o) : GetOpenFileNameW(&o)) ? name : L"";
@@ -147,7 +147,7 @@ bool saveFile(bool as) {
     if (path.empty())
         return false;
     if (!writeText(path, content(), fmt)) {
-        error(L"无法保存，请检查文件权限、空间和 32 MiB 大小限制。");
+        error(L"Could not save the file. Check write permissions and available disk space. The file size limit is 32 MiB.");
         return false;
     }
     if (file.empty() && path != draft)
@@ -163,10 +163,10 @@ bool leave() {
     if (file.empty()) {
         if (flushDraft())
             return true;
-        error(L"草稿写入失败，请用 Ctrl+Shift+S 另存。");
+        error(L"Could not save the draft. Press Ctrl + Shift + S to save a copy.");
         return false;
     }
-    int r = MessageBoxW(win, (L"保存对 " + file.filename().wstring() + L" 的修改？").c_str(), L"Notepad---",
+    int r = MessageBoxW(win, (L"Save changes to " + file.filename().wstring() + L"?").c_str(), L"Notepad---",
                         MB_YESNOCANCEL | MB_ICONQUESTION);
     return r == IDNO || (r == IDYES && saveFile(false));
 }
@@ -179,7 +179,7 @@ void load(const fs::path &p) {
     if (!readText(src, s, f)) {
         if (!p.empty() || GetFileAttributesW(src.c_str()) != INVALID_FILE_ATTRIBUTES ||
             GetLastError() != ERROR_FILE_NOT_FOUND) {
-            error(L"无法读取文件。仅支持 32 MiB 以内的 UTF-8 纯文本。");
+            error(L"Could not open the file. Choose a UTF-8 plain text file no larger than 32 MiB.");
             if (p.empty() && file.empty())
                 SendMessageW(edit, EM_SETREADONLY, TRUE, 0);
             return;
@@ -504,7 +504,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
     std::error_code ec;
     fs::create_directories(dir, ec);
     if (ec || !init()) {
-        error(L"无法初始化记事本或草稿目录。");
+        error(L"Could not initialize the editor or its draft folder.");
         return 1;
     }
     draft = dir / L"draft.txt";
@@ -528,10 +528,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int show) {
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_F1) {
             MessageBoxW(
                 win,
-                L"Notepad---  0.2.2\n\nCtrl + Alt + Q  唤回，前台再按切换置顶\nCtrl + T  切换置顶\nCtrl + "
-                L"B  选区或全局加粗\nCtrl + +/-/0 或 Ctrl + 滚轮  调整字号\nCtrl + N  返回草稿 / "
-                L"新建\nCtrl + O / S / Shift + S  打开 / 保存 / 另存\n\n本软件使用 MiSans Regular "
-                L"和 Bold 字体，版权归小米科技有限责任公司所有。",
+                L"Notepad---  0.2.3\n\n"
+                L"Ctrl + Alt + Q    Open or focus the editor. Press again to toggle always on top.\n"
+                L"Ctrl + T    Toggle always on top\n"
+                L"Ctrl + B    Toggle bold for the selection or the entire document\n"
+                L"Ctrl + Plus / Minus or Ctrl + mouse wheel    Adjust font size\n"
+                L"Ctrl + 0    Reset font size\n"
+                L"Ctrl + N    Return to the draft or start a new one\n"
+                L"Ctrl + O    Open a file\nCtrl + S    Save\nCtrl + Shift + S    Save as\n"
+                L"Ctrl + W    Close the window\n\n"
+                L"Uses MiSans Regular and Bold. MiSans copyright Xiaomi Technology Co., Ltd.",
                 L"Notepad---", MB_OK);
             continue;
         }
